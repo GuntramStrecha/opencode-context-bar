@@ -5,7 +5,7 @@ right sidebar with a compact usage bar.
 
 ```text
 Context [███████████▒░░░░░░] ~65%
-60K + ~5K / 200K tokens  $1.24
+60K + ~5K / 200K tokens  42 tok/s  $1.24
 ```
 
 - `█` exact usage, taken from the last assistant message token counts
@@ -13,6 +13,7 @@ Context [███████████▒░░░░░░] ~65%
 - `░` free space
 - The bar turns yellow at 70% and red at 90% of the model context limit.
 - The cost of the session shows on the second line when it is above zero.
+- The output speed of the last completed step shows as `tok/s`.
 - Without a known context limit, the plugin shows a plain token count.
 
 ## Requirements
@@ -75,6 +76,9 @@ opencode plugin remove github:GuntramStrecha/opencode-context-bar
   Tool output is ignored, because it is large and often not in context yet.
 - The plugin follows the same rules as the built-in section: it starts after
   the last completed compaction and stops at the revert boundary.
+- Speed is the output token count of the last completed step, divided by the
+  time from its first token to its completion. Reasoning tokens are not in the
+  count. A reasoning model therefore shows a lower value than the raw rate.
 
 ## Tuning
 

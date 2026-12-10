@@ -39,6 +39,12 @@ type Message = {
   tokens?: TokenUsage
   model?: { id: string; providerID: string }
   content?: readonly Part[]
+  time?: {
+    created?: number
+    firstToken?: number
+    streamed?: number
+    completed?: number
+  }
 }
 
 type Model = {
@@ -158,6 +164,25 @@ function formatCost(value: number): string {
   return value < 0.01 ? value.toFixed(4) : value.toFixed(2)
 }
 
+// Speed of the last completed step. The timer starts at the first token, so
+// queueing and time to first token do not lower the value.
+function outputTokensPerSecond(message: Message | undefined): number | undefined {
+  const output = message?.tokens?.output ?? 0
+  const time = message?.time
+  if (!time || output <= 0) return undefined
+  const start = time.firstToken ?? time.created
+  const end = time.completed ?? time.streamed
+  if (start === undefined || end === undefined) return undefined
+  const seconds = (end - start) / 1_000
+  if (seconds <= 0) return undefined
+  return output / seconds
+}
+
+function formatSpeed(value: number | undefined): string {
+  if (value === undefined) return ""
+  return `${value < 10 ? value.toFixed(1) : Math.round(value)} tok/s`
+}
+
 function thresholdColor(context: Context, percent: number): string {
   const feedback = (context.theme.text as unknown as FeedbackTheme).feedback
   if (percent >= DANGER_PERCENT) return feedback?.error?.base ?? "#f85149"
@@ -193,6 +218,7 @@ function ContextBar(props: { context: Context; sessionID: string }) {
   const estimatedTokens = createMemo(() =>
     Math.ceil(estimateChars(messages(), exact()?.id, boundary()) / CHARS_PER_TOKEN),
   )
+  const speedText = createMemo(() => formatSpeed(outputTokensPerSecond(exact())))
 
   const view = createMemo<View | undefined>(() => {
     const exactValue = exactTokens()
@@ -200,18 +226,21 @@ function ContextBar(props: { context: Context; sessionID: string }) {
     const total = exactValue + estimateValue
     if (total <= 0) return undefined
     const cost = context.data.session.cost(props.sessionID)
+    const costText = cost > 0 ? `$${formatCost(cost)}` : ""
     const max = limit()
     if (!max) {
+      const parts = [speedText(), cost > 0 ? `${costText} spent` : ""]
       return {
         line1: `Context ${formatTokens(total)} tokens`,
-        line2: cost > 0 ? `$${formatCost(cost)} spent` : "",
+        line2: parts.filter(Boolean).join("  "),
         color: context.theme.text.base,
       }
     }
     const percent = Math.round((total / max) * 100)
+    const usageText = `${formatTokens(exactValue)}${estimateValue > 0 ? ` + ~${formatTokens(estimateValue)}` : ""} / ${formatTokens(max)} tokens`
     return {
       line1: `Context [${renderBar(exactValue, estimateValue, max)}] ${estimateValue > 0 ? "~" : ""}${percent}%`,
-      line2: `${formatTokens(exactValue)}${estimateValue > 0 ? ` + ~${formatTokens(estimateValue)}` : ""} / ${formatTokens(max)} tokens${cost > 0 ? `  $${formatCost(cost)}` : ""}`,
+      line2: [usageText, speedText(), costText].filter(Boolean).join("  "),
       color: thresholdColor(context, percent),
     }
   })
