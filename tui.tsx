@@ -63,7 +63,10 @@ type FeedbackTheme = {
 
 type View = {
   line1: string
-  line2: string
+  line2: {
+    left: string
+    right: string
+  }
   color: string
 }
 
@@ -229,10 +232,12 @@ function ContextBar(props: { context: Context; sessionID: string }) {
     const costText = cost > 0 ? `$${formatCost(cost)}` : ""
     const max = limit()
     if (!max) {
-      const parts = [speedText(), cost > 0 ? `${costText} spent` : ""]
       return {
         line1: `Context ${formatTokens(total)} tokens`,
-        line2: parts.filter(Boolean).join("  "),
+        line2: {
+          left: cost > 0 ? `${costText} spent` : "",
+          right: speedText(),
+        },
         color: context.theme.text.base,
       }
     }
@@ -240,7 +245,10 @@ function ContextBar(props: { context: Context; sessionID: string }) {
     const usageText = `${formatTokens(exactValue)}${estimateValue > 0 ? ` + ~${formatTokens(estimateValue)}` : ""} / ${formatTokens(max)} tokens`
     return {
       line1: `Context [${renderBar(exactValue, estimateValue, max)}] ${estimateValue > 0 ? "~" : ""}${percent}%`,
-      line2: [usageText, speedText(), costText].filter(Boolean).join("  "),
+      line2: {
+        left: [usageText, costText].filter(Boolean).join("  "),
+        right: speedText(),
+      },
       color: thresholdColor(context, percent),
     }
   })
@@ -252,15 +260,21 @@ function ContextBar(props: { context: Context; sessionID: string }) {
           <text selectable={false} wrapMode="none" truncate={true} fg={current().color}>
             {current().line1}
           </text>
-          <Show when={current().line2}>
-            <text
-              selectable={false}
-              wrapMode="none"
-              truncate={true}
-              fg={context.theme.text.muted}
-            >
-              {current().line2}
-            </text>
+          <Show when={current().line2.left || current().line2.right}>
+            <box flexDirection="row" width="100%" justifyContent="space-between">
+              <text
+                selectable={false}
+                wrapMode="none"
+                truncate={true}
+                flexShrink={1}
+                fg={context.theme.text.muted}
+              >
+                {current().line2.left}
+              </text>
+              <text selectable={false} wrapMode="none" truncate={true} fg={context.theme.text.muted}>
+                {current().line2.right}
+              </text>
+            </box>
           </Show>
         </box>
       )}
