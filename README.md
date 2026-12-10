@@ -5,7 +5,7 @@ right sidebar with a compact usage bar.
 
 ```text
 Context [███████████▒░░░░░░] ~65%
-60K + ~5K / 200K tokens  $1.24              42 tok/s
+60K + ~5K / 200K tok  $1.24              42 tok/s
 ```
 
 - `█` exact usage, taken from the last assistant message token counts
