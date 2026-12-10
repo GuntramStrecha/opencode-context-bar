@@ -1,0 +1,107 @@
+# opencode-context-bar
+
+An OpenCode TUI plugin. It replaces the built-in **Context** section in the
+right sidebar with a compact usage bar.
+
+```text
+Context [███████████▒░░░░░░] ~65%
+60K + ~5K / 200K tokens  $1.24
+```
+
+- `█` exact usage, taken from the last assistant message token counts
+- `▒` rough estimate for streamed content after that message
+- `░` free space
+- The bar turns yellow at 70% and red at 90% of the model context limit.
+- The cost of the session shows on the second line when it is above zero.
+- Without a known context limit, the plugin shows a plain token count.
+
+## Requirements
+
+- OpenCode v2.4.6 or newer, with the TUI plugin API.
+- The plugin SDK `@opencode/plugin` `^2.4.6` (installed automatically).
+
+## Install
+
+Install the global plugin from Git:
+
+```sh
+opencode plugin add github:GuntramStrecha/opencode-context-bar
+```
+
+This pins the installed commit. To follow the main branch instead:
+
+```sh
+opencode plugin add github:GuntramStrecha/opencode-context-bar#main
+```
+
+Manual install: add the package to the `plugins` array in
+`~/.config/opencode/opencode.jsonc`:
+
+```jsonc
+{
+  "plugins": ["github:GuntramStrecha/opencode-context-bar"]
+}
+```
+
+Then restart OpenCode, or run `opencode service restart`.
+
+### Hide the built-in Context section
+
+The plugin adds a new section. To replace the built-in section, disable the
+built-in one in `~/.config/opencode/cli.json`:
+
+```jsonc
+{
+  "plugins": ["-opencode.sidebar.context"]
+}
+```
+
+Keep your other `cli.json` entries.
+
+## Remove
+
+```sh
+opencode plugin remove github:GuntramStrecha/opencode-context-bar
+```
+
+## How it works
+
+- `index.ts` is the server part. It only declares the plugin identity.
+- `tui.tsx` is the TUI part. It registers a renderer in the
+  `sidebar.content` slot, before the other sections.
+- Exact usage is the sum of input, output, reasoning, cache read, and cache
+  write tokens of the last assistant message with usage data.
+- The estimate counts the characters of later messages and divides them by 4.
+  Tool output is ignored, because it is large and often not in context yet.
+- The plugin follows the same rules as the built-in section: it starts after
+  the last completed compaction and stops at the revert boundary.
+
+## Tuning
+
+Edit `tui.tsx`:
+
+| Constant           | Default | Effect                                   |
+| ------------------ | ------- | ---------------------------------------- |
+| `BAR_WIDTH`        | `18`    | Number of bar cells                      |
+| `WARN_PERCENT`     | `70`    | Yellow threshold                         |
+| `DANGER_PERCENT`   | `90`    | Red threshold                            |
+| `CHARS_PER_TOKEN`  | `4`     | Divisor for the estimate                 |
+| `BAR_USED`         | `█`     | Glyph for exact usage                    |
+| `BAR_ESTIMATE`     | `▒`     | Glyph for the estimate                   |
+| `BAR_FREE`         | `░`     | Glyph for free space                     |
+
+**NOTE**
+The block glyphs are East Asian Ambiguous. Some terminals draw them
+double-width. If the bar misaligns, use the thin-line glyphs `━`, `┄`, and
+`─`.
+
+## Development
+
+Clone the repository into `~/.config/opencode/plugins/` for automatic global
+loading, or add its absolute path to the `plugins` array in
+`opencode.jsonc`. A local plugin directory needs a `package.json` with `name`
+and `exports`.
+
+## License
+
+MIT

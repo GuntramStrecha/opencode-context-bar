@@ -1,0 +1,252 @@
+// TUI part of the context-bar plugin.
+// It replaces the built-in Context section in the right sidebar with a Unicode bar.
+// Exact token counts come from the last assistant message with usage.
+// A rough estimate from the streamed content moves the bar during a step.
+import { createMemo, Show } from "solid-js"
+import { Plugin } from "@opencode/plugin/tui"
+import type { Context } from "@opencode/plugin/tui/context"
+
+const BAR_WIDTH = 18
+const WARN_PERCENT = 70
+const DANGER_PERCENT = 90
+const CHARS_PER_TOKEN = 4
+const BAR_USED = "█"
+const BAR_ESTIMATE = "▒"
+const BAR_FREE = "░"
+
+type TokenUsage = {
+  input: number
+  output: number
+  reasoning: number
+  cache: { read: number; write: number }
+}
+
+type ToolState = {
+  input?: unknown
+}
+
+type Part = {
+  type: string
+  text?: string
+  state?: ToolState
+}
+
+type Message = {
+  id: string
+  type: string
+  status?: string
+  text?: string
+  tokens?: TokenUsage
+  model?: { id: string; providerID: string }
+  content?: readonly Part[]
+}
+
+type Model = {
+  id: string
+  providerID: string
+  limit?: { context?: number }
+}
+
+type FeedbackTheme = {
+  feedback?: {
+    success?: { base?: string }
+    warning?: { base?: string }
+    error?: { base?: string }
+  }
+}
+
+type View = {
+  line1: string
+  line2: string
+  color: string
+}
+
+function tokenSum(tokens: TokenUsage): number {
+  return tokens.input + tokens.output + tokens.reasoning + tokens.cache.read + tokens.cache.write
+}
+
+function boundaryEnd(messages: readonly Message[], boundary?: string): number | undefined {
+  if (!boundary) return messages.length
+  const index = messages.findIndex((message) => message.id === boundary)
+  return index === -1 ? undefined : index
+}
+
+// Same rule as the built-in Context section: start after the last completed
+// compaction and stop at the revert boundary.
+function lastAssistantWithUsage(
+  messages: readonly Message[],
+  boundary?: string,
+): Message | undefined {
+  const end = boundaryEnd(messages, boundary)
+  if (end === undefined) return undefined
+  const compactionIndex = messages.findLastIndex(
+    (message, index) => message.type === "compaction" && message.status === "completed" && index < end,
+  )
+  return messages.findLast(
+    (message, index) => message.type === "assistant" && message.tokens !== undefined && index > compactionIndex && index < end,
+  )
+}
+
+function lastAssistant(messages: readonly Message[], boundary?: string): Message | undefined {
+  const end = boundaryEnd(messages, boundary)
+  if (end === undefined) return undefined
+  return messages.findLast((message, index) => message.type === "assistant" && index < end)
+}
+
+function valueChars(value: unknown): number {
+  if (typeof value === "string") return value.length
+  if (value === undefined || value === null) return 0
+  try {
+    return JSON.stringify(value)?.length ?? 0
+  } catch {
+    return 0
+  }
+}
+
+// Count content that is not part of the last exact usage yet. Tool output is
+// ignored: it becomes input of a later step and is often large.
+function estimateChars(
+  messages: readonly Message[],
+  exactID: string | undefined,
+  boundary?: string,
+): number {
+  const end = boundaryEnd(messages, boundary)
+  if (end === undefined) return 0
+  const exactIndex = exactID ? messages.findIndex((message) => message.id === exactID) : -1
+  if (exactID && exactIndex === -1) return 0
+  const start =
+    exactIndex >= 0
+      ? exactIndex + 1
+      : messages.findLastIndex(
+          (message, index) => message.type === "compaction" && message.status === "completed" && index < end,
+        ) + 1
+  let chars = 0
+  for (let index = start; index < end; index++) {
+    const message = messages[index]
+    if (!message) continue
+    if (message.type === "user") chars += message.text?.length ?? 0
+    if (message.type !== "assistant") continue
+    for (const part of message.content ?? []) {
+      if (part.type === "text" || part.type === "reasoning") chars += part.text?.length ?? 0
+      else if (part.type === "tool") chars += valueChars(part.state?.input)
+    }
+  }
+  return chars
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+function renderBar(exactTokens: number, estimatedTokens: number, limit: number): string {
+  const exactCells = clamp(Math.round((exactTokens / limit) * BAR_WIDTH), 0, BAR_WIDTH)
+  const totalCells = clamp(Math.round(((exactTokens + estimatedTokens) / limit) * BAR_WIDTH), 0, BAR_WIDTH)
+  const used = Math.min(exactCells, totalCells)
+  const estimate = Math.max(0, totalCells - used)
+  const free = Math.max(0, BAR_WIDTH - used - estimate)
+  return BAR_USED.repeat(used) + BAR_ESTIMATE.repeat(estimate) + BAR_FREE.repeat(free)
+}
+
+function formatTokens(value: number): string {
+  if (value < 1_000) return String(value)
+  if (value < 10_000) return `${(value / 1_000).toFixed(1)}K`
+  if (value < 1_000_000) return `${Math.round(value / 1_000)}K`
+  return `${(value / 1_000_000).toFixed(1)}M`
+}
+
+function formatCost(value: number): string {
+  return value < 0.01 ? value.toFixed(4) : value.toFixed(2)
+}
+
+function thresholdColor(context: Context, percent: number): string {
+  const feedback = (context.theme.text as unknown as FeedbackTheme).feedback
+  if (percent >= DANGER_PERCENT) return feedback?.error?.base ?? "#f85149"
+  if (percent >= WARN_PERCENT) return feedback?.warning?.base ?? "#d29922"
+  return feedback?.success?.base ?? "#3fb950"
+}
+
+function ContextBar(props: { context: Context; sessionID: string }) {
+  const context = props.context
+  const messages = createMemo(
+    () => context.data.session.message.list(props.sessionID) as unknown as Message[],
+  )
+  const session = createMemo(() => context.data.session.get(props.sessionID))
+  const boundary = createMemo(() => session()?.revert?.messageID)
+  const exact = createMemo(() => lastAssistantWithUsage(messages(), boundary()))
+  const models = createMemo(() => {
+    const location = session()?.location as Parameters<typeof context.data.location.model.list>[0]
+    return (context.data.location.model.list(location) ?? []) as unknown as Model[]
+  })
+  const model = createMemo(() => {
+    const ref = exact()?.model ?? lastAssistant(messages(), boundary())?.model
+    if (!ref) return undefined
+    return models().find((item) => item.providerID === ref.providerID && item.id === ref.id)
+  })
+  const limit = createMemo(() => {
+    const value = model()?.limit?.context
+    return value && value > 0 ? value : undefined
+  })
+  const exactTokens = createMemo(() => {
+    const tokens = exact()?.tokens
+    return tokens ? tokenSum(tokens) : 0
+  })
+  const estimatedTokens = createMemo(() =>
+    Math.ceil(estimateChars(messages(), exact()?.id, boundary()) / CHARS_PER_TOKEN),
+  )
+
+  const view = createMemo<View | undefined>(() => {
+    const exactValue = exactTokens()
+    const estimateValue = estimatedTokens()
+    const total = exactValue + estimateValue
+    if (total <= 0) return undefined
+    const cost = context.data.session.cost(props.sessionID)
+    const max = limit()
+    if (!max) {
+      return {
+        line1: `Context ${formatTokens(total)} tokens`,
+        line2: cost > 0 ? `$${formatCost(cost)} spent` : "",
+        color: context.theme.text.base,
+      }
+    }
+    const percent = Math.round((total / max) * 100)
+    return {
+      line1: `Context [${renderBar(exactValue, estimateValue, max)}] ${estimateValue > 0 ? "~" : ""}${percent}%`,
+      line2: `${formatTokens(exactValue)}${estimateValue > 0 ? ` + ~${formatTokens(estimateValue)}` : ""} / ${formatTokens(max)} tokens${cost > 0 ? `  $${formatCost(cost)}` : ""}`,
+      color: thresholdColor(context, percent),
+    }
+  })
+
+  return (
+    <Show when={view()}>
+      {(current) => (
+        <box flexDirection="column">
+          <text selectable={false} wrapMode="none" truncate={true} fg={current().color}>
+            {current().line1}
+          </text>
+          <Show when={current().line2}>
+            <text
+              selectable={false}
+              wrapMode="none"
+              truncate={true}
+              fg={context.theme.text.muted}
+            >
+              {current().line2}
+            </text>
+          </Show>
+        </box>
+      )}
+    </Show>
+  )
+}
+
+export default Plugin.define({
+  id: "context-bar.tui",
+  async setup(context) {
+    const location = context.location ?? context.data.location.default()
+    if (location) await context.data.location.model.sync(location)
+    return context.ui.slot({
+      prepend: "sidebar.content",
+      render: (input) => <ContextBar context={context} sessionID={input.sessionID} />,
+    })
+  },
+})
