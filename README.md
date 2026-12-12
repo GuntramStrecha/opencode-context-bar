@@ -5,8 +5,8 @@ right sidebar with a compact usage bar. When subagents run, it adds one bar for
 each running subagent.
 
 ```text
-Context [███████████▒░░░░░░] ~65%
-60K + ~5K / 200K  $1.24   42 tok/s
+Context [███████████▒░░░░░░]  65%
+60K + 5K / 200K  $1.24   42 tok/s
 ```
 
 Without a known context limit:
@@ -19,7 +19,7 @@ $1.24 spent                   42 tok/s
 Running subagents get a bar below the main bar:
 
 ```text
-Explore [██████░░░░░░░░░░░░] 33%
+Explore [██████░░░░░░░░░░░░]  33%
 42K / 128K                 18 tok/s
 ```
 
@@ -27,7 +27,7 @@ Explore [██████░░░░░░░░░░░░] 33%
 - `▒` rough estimate for streamed content after that message
 - `░` free space
 - The bar turns yellow at 70% and red at 90% of the model context limit.
-- A `~` before the percentage means the total includes the estimate.
+- The percentage sits in a fixed width and aligns at the right edge.
 - The second line shows usage and cost on the left.
 - The cost value has a maximum of 5 characters, including `$`.
 - The output speed of the last completed step shows at the right edge as `42 tok/s`.
@@ -116,6 +116,7 @@ Edit `tui.tsx`:
 | ------------------- | ------- | ---------------------------- |
 | `BAR_WIDTH`         | `18`    | Number of bar cells          |
 | `AGENT_LABEL_WIDTH` | `10`    | Maximum subagent label cells |
+| `PERCENT_WIDTH`     | `3`     | Fixed width of the percent  |
 | `WARN_PERCENT`      | `70`    | Yellow threshold             |
 | `DANGER_PERCENT`    | `90`    | Red threshold                |
 | `CHARS_PER_TOKEN`   | `4`     | Divisor for the estimate     |

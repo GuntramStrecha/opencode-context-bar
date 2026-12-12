@@ -9,6 +9,7 @@ import type { Context } from "@opencode/plugin/tui/context"
 
 const BAR_WIDTH = 18
 const AGENT_LABEL_WIDTH = 10
+const PERCENT_WIDTH = 3
 const WARN_PERCENT = 70
 const DANGER_PERCENT = 90
 const CHARS_PER_TOKEN = 4
@@ -63,12 +64,14 @@ type FeedbackTheme = {
   }
 }
 
+type Line = {
+  left: string
+  right: string
+}
+
 type View = {
-  line1: string
-  line2: {
-    left: string
-    right: string
-  }
+  line1: Line
+  line2: Line
   color: string
 }
 
@@ -163,6 +166,10 @@ function renderBar(exactTokens: number, estimatedTokens: number, limit: number):
   const estimate = Math.max(0, totalCells - used)
   const free = Math.max(0, BAR_WIDTH - used - estimate)
   return BAR_USED.repeat(used) + BAR_ESTIMATE.repeat(estimate) + BAR_FREE.repeat(free)
+}
+
+function formatPercent(percent: number): string {
+  return `${String(percent).padStart(PERCENT_WIDTH)}%`
 }
 
 function formatTokens(value: number): string {
@@ -277,7 +284,10 @@ function SessionBar(props: {
     const max = limit()
     if (!max) {
       return {
-        line1: `${props.label} ${formatTokens(total)}`,
+        line1: {
+          left: `${props.label} ${formatTokens(total)}`,
+          right: "",
+        },
         line2: {
           left: cost > 0 ? `${costText} spent` : "",
           right: speedText(),
@@ -288,7 +298,10 @@ function SessionBar(props: {
     const percent = Math.round((total / max) * 100)
     const usageText = `${formatTokens(exactValue)}${estimateValue > 0 ? `+${formatTokens(estimateValue)}` : ""} | ${formatTokens(max)}`
     return {
-      line1: `${props.label} [${renderBar(exactValue, estimateValue, max)}] ${percent}%`,
+      line1: {
+        left: `${props.label}`,
+        right: `[${renderBar(exactValue, estimateValue, max)}] ${formatPercent(percent)}`,
+      },
       line2: {
         left: [usageText, costText].filter(Boolean).join("  "),
         right: speedText(),
@@ -301,9 +314,20 @@ function SessionBar(props: {
     <Show when={view()}>
       {(current) => (
         <box flexDirection="column">
-          <text selectable={false} wrapMode="none" truncate={true} fg={current().color}>
-            {current().line1}
-          </text>
+          <box flexDirection="row" width="100%" justifyContent="space-between">
+            <text
+              selectable={false}
+              wrapMode="none"
+              truncate={true}
+              flexShrink={1}
+              fg={current().color}
+            >
+              {current().line1.left}
+            </text>
+            <text selectable={false} wrapMode="none" truncate={true} fg={current().color}>
+              {current().line1.right}
+            </text>
+          </box>
           <Show when={current().line2.left || current().line2.right}>
             <box flexDirection="row" width="100%" justifyContent="space-between">
               <text
