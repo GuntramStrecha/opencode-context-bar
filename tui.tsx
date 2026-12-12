@@ -368,7 +368,7 @@ function SubagentBars(props: { context: Context; sessionID: string }) {
 
   return (
     <Show when={jobs().length > 0}>
-      <box flexDirection="column" paddingTop={1}>
+      <box flexDirection="column">
         <For each={jobs()}>
           {(job) => (
             <SessionBar
