@@ -22,6 +22,7 @@ $1.24 spent                   42 tok/s
 - A `~` before the percentage means the total includes the estimate.
 - `tok` is short for tokens.
 - The second line shows usage and cost on the left.
+- The cost value has a maximum of 5 characters, including `$`.
 - The output speed of the last completed step shows as `tok/s` at the right edge.
 - Without a known context limit, the plugin shows a plain token count.
 

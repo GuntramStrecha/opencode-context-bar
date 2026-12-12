@@ -163,8 +163,22 @@ function formatTokens(value: number): string {
   return `${(value / 1_000_000).toFixed(1)}M`
 }
 
+const COST_UNITS = ["", "K", "M", "B"] as const
+
+// The "$" prefix plus this value stays within 5 characters.
 function formatCost(value: number): string {
-  return value < 0.01 ? value.toFixed(4) : value.toFixed(2)
+  if (value < 0.01) return value.toFixed(3).slice(1) // $.004
+  if (value < 9.995) return value.toFixed(2) // $1.24
+  if (value < 99.95) return value.toFixed(1) // $12.3
+  if (value < 9999.5) return String(Math.round(value)) // $123, $1234
+  let scaled = value
+  let unit = 0
+  while (scaled >= 999.5 && unit < COST_UNITS.length - 1) {
+    scaled /= 1000
+    unit++
+  }
+  const text = scaled < 9.95 ? scaled.toFixed(1) : String(Math.round(scaled))
+  return text + COST_UNITS[unit] // $10K, $1.2M
 }
 
 // Speed of the last completed step. The timer starts at the first token, so
