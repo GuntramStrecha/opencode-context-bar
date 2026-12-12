@@ -5,14 +5,14 @@ right sidebar with a compact usage bar.
 
 ```text
 Context [███████████▒░░░░░░] ~65%
-60K + ~5K / 200K tok  $1.24   42 tok/s
+60K + ~5K / 200K  $1.24   42/s
 ```
 
 Without a known context limit:
 
 ```text
-Context 60K tok
-$1.24 spent                   42 tok/s
+Context 60K
+$1.24 spent                   42/s
 ```
 
 - `█` exact usage, taken from the last assistant message token counts
@@ -20,10 +20,9 @@ $1.24 spent                   42 tok/s
 - `░` free space
 - The bar turns yellow at 70% and red at 90% of the model context limit.
 - A `~` before the percentage means the total includes the estimate.
-- `tok` is short for tokens.
 - The second line shows usage and cost on the left.
 - The cost value has a maximum of 5 characters, including `$`.
-- The output speed of the last completed step shows as `tok/s` at the right edge.
+- The output speed of the last completed step shows at the right edge as `42/s`.
 - Without a known context limit, the plugin shows a plain token count.
 
 ## Requirements

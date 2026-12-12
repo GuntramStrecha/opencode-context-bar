@@ -247,7 +247,7 @@ function ContextBar(props: { context: Context; sessionID: string }) {
     const max = limit()
     if (!max) {
       return {
-        line1: `Context ${formatTokens(total)} tok`,
+        line1: `Context ${formatTokens(total)}`,
         line2: {
           left: cost > 0 ? `${costText} spent` : "",
           right: speedText(),
@@ -256,9 +256,9 @@ function ContextBar(props: { context: Context; sessionID: string }) {
       }
     }
     const percent = Math.round((total / max) * 100)
-    const usageText = `${formatTokens(exactValue)}${estimateValue > 0 ? ` + ~${formatTokens(estimateValue)}` : ""} / ${formatTokens(max)} tok`
+    const usageText = `${formatTokens(exactValue)}${estimateValue > 0 ? `+${formatTokens(estimateValue)}` : ""} | ${formatTokens(max)}`
     return {
-      line1: `Context [${renderBar(exactValue, estimateValue, max)}] ${estimateValue > 0 ? "~" : ""}${percent}%`,
+      line1: `Context [${renderBar(exactValue, estimateValue, max)}] ${percent}%`,
       line2: {
         left: [usageText, costText].filter(Boolean).join("  "),
         right: speedText(),
