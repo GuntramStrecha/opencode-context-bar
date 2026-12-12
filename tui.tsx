@@ -1,12 +1,14 @@
 // TUI part of the context-bar plugin.
 // It replaces the built-in Context section in the right sidebar with a Unicode bar.
+// It also shows one bar for each running subagent.
 // Exact token counts come from the last assistant message with usage.
 // A rough estimate from the streamed content moves the bar during a step.
-import { createMemo, Show } from "solid-js"
+import { createEffect, createMemo, For, Show } from "solid-js"
 import { Plugin } from "@opencode/plugin/tui"
 import type { Context } from "@opencode/plugin/tui/context"
 
 const BAR_WIDTH = 18
+const AGENT_LABEL_WIDTH = 10
 const WARN_PERCENT = 70
 const DANGER_PERCENT = 90
 const CHARS_PER_TOKEN = 4
@@ -68,6 +70,13 @@ type View = {
     right: string
   }
   color: string
+}
+
+type SubagentJob = {
+  kind: string
+  status: string
+  childSessionID: string
+  agent: string
 }
 
 function tokenSum(tokens: TokenUsage): number {
@@ -207,7 +216,28 @@ function thresholdColor(context: Context, percent: number): string {
   return feedback?.success?.base ?? "#3fb950"
 }
 
-function ContextBar(props: { context: Context; sessionID: string }) {
+function agentLabel(agent: string): string {
+  const name = agent.split("/").at(-1) ?? agent
+  const text =
+    name.length > AGENT_LABEL_WIDTH ? `${name.slice(0, AGENT_LABEL_WIDTH - 1)}…` : name
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+function runningSubagents(jobs: readonly SubagentJob[], sessionID: string): SubagentJob[] {
+  return jobs.filter(
+    (job) =>
+      job.kind === "subagent" &&
+      job.status === "running" &&
+      job.childSessionID !== sessionID,
+  )
+}
+
+function SessionBar(props: {
+  context: Context
+  sessionID: string
+  label: string
+  showCost: boolean
+}) {
   const context = props.context
   const messages = createMemo(
     () => context.data.session.message.list(props.sessionID) as unknown as Message[],
@@ -220,7 +250,7 @@ function ContextBar(props: { context: Context; sessionID: string }) {
     return (context.data.location.model.list(location) ?? []) as unknown as Model[]
   })
   const model = createMemo(() => {
-    const ref = exact()?.model ?? lastAssistant(messages(), boundary())?.model
+    const ref = exact()?.model ?? lastAssistant(messages(), boundary())?.model ?? session()?.model
     if (!ref) return undefined
     return models().find((item) => item.providerID === ref.providerID && item.id === ref.id)
   })
@@ -242,12 +272,12 @@ function ContextBar(props: { context: Context; sessionID: string }) {
     const estimateValue = estimatedTokens()
     const total = exactValue + estimateValue
     if (total <= 0) return undefined
-    const cost = context.data.session.cost(props.sessionID)
+    const cost = props.showCost ? context.data.session.cost(props.sessionID) : 0
     const costText = cost > 0 ? `$${formatCost(cost)}` : ""
     const max = limit()
     if (!max) {
       return {
-        line1: `Context ${formatTokens(total)}`,
+        line1: `${props.label} ${formatTokens(total)}`,
         line2: {
           left: cost > 0 ? `${costText} spent` : "",
           right: speedText(),
@@ -258,7 +288,7 @@ function ContextBar(props: { context: Context; sessionID: string }) {
     const percent = Math.round((total / max) * 100)
     const usageText = `${formatTokens(exactValue)}${estimateValue > 0 ? `+${formatTokens(estimateValue)}` : ""} | ${formatTokens(max)}`
     return {
-      line1: `Context [${renderBar(exactValue, estimateValue, max)}] ${percent}%`,
+      line1: `${props.label} [${renderBar(exactValue, estimateValue, max)}] ${percent}%`,
       line2: {
         left: [usageText, costText].filter(Boolean).join("  "),
         right: speedText(),
@@ -293,6 +323,54 @@ function ContextBar(props: { context: Context; sessionID: string }) {
         </box>
       )}
     </Show>
+  )
+}
+
+function SubagentBars(props: { context: Context; sessionID: string }) {
+  const context = props.context
+  const jobs = createMemo(() => {
+    const list = (context.data.job?.list?.(props.sessionID) ?? []) as unknown as SubagentJob[]
+    return runningSubagents(list, props.sessionID)
+  })
+  const synced = new Set<string>()
+
+  createEffect(() => {
+    for (const job of jobs()) {
+      if (synced.has(job.childSessionID)) continue
+      synced.add(job.childSessionID)
+      void context.data.session.message.sync(job.childSessionID).catch(() => undefined)
+    }
+  })
+
+  return (
+    <Show when={jobs().length > 0}>
+      <box flexDirection="column" paddingTop={1}>
+        <For each={jobs()}>
+          {(job) => (
+            <SessionBar
+              context={context}
+              sessionID={job.childSessionID}
+              label={agentLabel(job.agent)}
+              showCost={false}
+            />
+          )}
+        </For>
+      </box>
+    </Show>
+  )
+}
+
+function ContextBar(props: { context: Context; sessionID: string }) {
+  return (
+    <box flexDirection="column">
+      <SessionBar
+        context={props.context}
+        sessionID={props.sessionID}
+        label="Context"
+        showCost={true}
+      />
+      <SubagentBars context={props.context} sessionID={props.sessionID} />
+    </box>
   )
 }
 

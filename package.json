@@ -1,8 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "opencode-context-bar",
-  "version": "0.2.0",
-  "description": "Replaces the OpenCode TUI sidebar Context section with a Unicode usage bar",
+  "version": "0.3.0",
+  "description": "Replaces the OpenCode TUI sidebar Context section with a usage bar and running subagent bars",
   "type": "module",
   "exports": {
     ".": "./index.ts",

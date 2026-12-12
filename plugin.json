@@ -1,5 +1,5 @@
 {
   "name": "context-bar",
-  "version": "0.2.0",
-  "description": "Shows current context usage as a Unicode bar in the right sidebar"
+  "version": "0.3.0",
+  "description": "Shows context usage as a Unicode bar in the right sidebar, with running subagent bars"
 }
